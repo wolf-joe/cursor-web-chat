@@ -51,30 +51,29 @@
                 android:layout_marginTop="12dp"
                 android:orientation="vertical" />
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="20dp"
-                android:text="@string/origin_add_title"
-                android:textColor="#1a1a1a"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
             <EditText
-                android:id="@+id/origin_input"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="@string/origin_hint"
-                android:inputType="textUri"
-                android:singleLine="true" />
-
-            <Button
-                android:id="@+id/origin_add"
+                android:id="@+id/origin_editor"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="@string/origin_add" />
+                android:background="#ffffff"
+                android:fontFamily="monospace"
+                android:gravity="top|start"
+                android:hint="@string/origin_editor_hint"
+                android:importantForAutofill="no"
+                android:inputType="textMultiLine|textNoSuggestions"
+                android:minLines="8"
+                android:padding="12dp"
+                android:textColor="#1a1a1a"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/origin_edit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/origin_edit" />
 
             <Button
                 android:id="@+id/page_reload"

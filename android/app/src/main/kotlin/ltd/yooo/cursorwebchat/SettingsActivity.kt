@@ -16,7 +16,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class SettingsActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
-    private lateinit var input: EditText
+    private lateinit var editor: EditText
+    private lateinit var editButton: Button
+    private var editing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,21 +46,16 @@ class SettingsActivity : AppCompatActivity() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         list = findViewById(R.id.origin_list)
-        input = findViewById(R.id.origin_input)
-        renderList()
+        editor = findViewById(R.id.origin_editor)
+        editButton = findViewById(R.id.origin_edit)
+        editButton.setOnClickListener { onEditSave() }
 
-        findViewById<Button>(R.id.origin_add).setOnClickListener {
-            when (AppSettings.addOrigin(this, input.text.toString())) {
-                AddOriginResult.Ok -> {
-                    input.text.clear()
-                    Toast.makeText(this, R.string.origin_added, Toast.LENGTH_SHORT).show()
-                    renderList()
-                }
-                AddOriginResult.Invalid ->
-                    Toast.makeText(this, R.string.origin_invalid, Toast.LENGTH_LONG).show()
-                AddOriginResult.Duplicate ->
-                    Toast.makeText(this, R.string.origin_duplicate, Toast.LENGTH_SHORT).show()
-            }
+        if (savedInstanceState?.getBoolean(STATE_EDITING) == true) {
+            editing = true
+            editor.setText(savedInstanceState.getString(STATE_DRAFT).orEmpty())
+            showEditor()
+        } else {
+            showList()
         }
 
         findViewById<Button>(R.id.page_reload).setOnClickListener {
@@ -67,31 +64,103 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_EDITING, editing)
+        outState.putString(STATE_DRAFT, editor.text.toString())
+    }
+
+    private fun onEditSave() {
+        if (!editing) {
+            editor.setText(AppSettings.originsText(this))
+            editing = true
+            showEditor()
+            return
+        }
+        when (val result = AppSettings.saveOriginsText(this, editor.text.toString())) {
+            SaveOriginsResult.Ok -> {
+                Toast.makeText(this, R.string.origin_list_saved, Toast.LENGTH_SHORT).show()
+                editing = false
+                showList()
+            }
+            SaveOriginsResult.Switched -> {
+                Toast.makeText(this, R.string.origin_saved, Toast.LENGTH_SHORT).show()
+                finish()
+            }
+            SaveOriginsResult.Busy ->
+                Toast.makeText(this, R.string.origin_save_busy, Toast.LENGTH_LONG).show()
+            is SaveOriginsResult.Invalid ->
+                Toast.makeText(this, getString(R.string.origin_bad_line, result.line), Toast.LENGTH_LONG).show()
+            is SaveOriginsResult.Duplicate ->
+                Toast.makeText(this, getString(R.string.origin_duplicate_line, result.url), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showList() {
+        editor.visibility = View.GONE
+        list.visibility = View.VISIBLE
+        editButton.setText(R.string.origin_edit)
+        renderList()
+    }
+
+    private fun showEditor() {
+        list.visibility = View.GONE
+        editor.visibility = View.VISIBLE
+        editButton.setText(R.string.origin_save)
+    }
+
     private fun renderList() {
         list.removeAllViews()
         val current = AppSettings.origin(this)
-        for (url in AppSettings.origins(this)) {
-            val row = layoutInflater.inflate(R.layout.item_origin, list, false)
-            row.findViewById<TextView>(R.id.origin_url).text = url
-            val mark = row.findViewById<TextView>(R.id.origin_current_mark)
-            val delete = row.findViewById<Button>(R.id.origin_delete)
-            val isCurrent = url == current
-            mark.visibility = if (isCurrent) View.VISIBLE else View.GONE
-            delete.visibility = if (isCurrent) View.GONE else View.VISIBLE
-            row.findViewById<View>(R.id.origin_row_main).setOnClickListener {
-                selectOrigin(url)
+        for (row in AppSettings.originRows(this)) {
+            when (row) {
+                OriginRow.Gap -> list.addView(spacer(8))
+                OriginRow.Rule -> list.addView(rule())
+                is OriginRow.Server -> list.addView(serverRow(row, row.url == current))
             }
-            delete.setOnClickListener {
-                when (AppSettings.removeOrigin(this, url)) {
-                    RemoveOriginResult.Ok -> renderList()
-                    RemoveOriginResult.IsCurrent ->
-                        Toast.makeText(this, R.string.origin_cannot_delete_current, Toast.LENGTH_SHORT).show()
-                    RemoveOriginResult.NotFound -> renderList()
-                }
-            }
-            list.addView(row)
         }
     }
+
+    private fun serverRow(row: OriginRow.Server, isCurrent: Boolean): View {
+        val item = layoutInflater.inflate(R.layout.item_origin, list, false)
+        val title = item.findViewById<TextView>(R.id.origin_label)
+        val detail = item.findViewById<TextView>(R.id.origin_url)
+        val mark = item.findViewById<TextView>(R.id.origin_current_mark)
+        if (row.label.isNotEmpty()) {
+            title.text = row.label
+            detail.text = row.url
+            detail.visibility = View.VISIBLE
+        } else {
+            title.text = row.url
+            detail.visibility = View.GONE
+        }
+        mark.visibility = if (isCurrent) View.VISIBLE else View.GONE
+        item.setOnClickListener { selectOrigin(row.url) }
+        return item
+    }
+
+    private fun rule(): View {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val px = dp(10)
+            setPadding(0, px, 0, px)
+        }
+        wrap.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+            setBackgroundColor(0xFFD0D0CB.toInt())
+        })
+        return wrap
+    }
+
+    private fun spacer(heightDp: Int): View =
+        View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(heightDp),
+            )
+        }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun selectOrigin(url: String) {
         if (url == AppSettings.origin(this)) {
@@ -109,5 +178,10 @@ class SettingsActivity : AppCompatActivity() {
             SetCurrentResult.Invalid, SetCurrentResult.NotInList ->
                 Toast.makeText(this, R.string.origin_invalid, Toast.LENGTH_LONG).show()
         }
+    }
+
+    companion object {
+        private const val STATE_EDITING = "origin_editing"
+        private const val STATE_DRAFT = "origin_draft"
     }
 }

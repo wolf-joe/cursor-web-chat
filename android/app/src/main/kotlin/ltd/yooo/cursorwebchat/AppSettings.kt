@@ -5,14 +5,18 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 
+private val ORIGIN_SEPARATOR = Regex("""^-{3,}$""")
+
 /**
- * 决策·server-origin / 决策·url-only: WebView 与 OkHttp 共用当前 origin;
- * 设置页另存规范化 URL 列表。无内置默认主机,新装列表为空,由用户添加。
+ * 决策·server-origin / 决策·url-only: WebView 与 OkHttp 共用当前 origin。
+ * 决策·origin-text: 列表真源是多行文本(每行一个 URL,# 后为显示名,--- 为分组线)。
+ * 无内置默认主机,新装为空。
  */
 object AppSettings {
     private const val PREFS = "cwc_shell"
     private const val KEY_ORIGIN = "server_origin"
     private const val KEY_ORIGINS = "server_origins"
+    private const val KEY_ORIGINS_TEXT = "server_origins_text"
     // 决策·app-level-user-settings: 网页 persist 整包写入;无键=包装器内从未做过设置动作。
     private const val KEY_USER_SETTINGS = "user_settings"
 
@@ -23,7 +27,21 @@ object AppSettings {
 
     fun origins(context: Context): List<String> {
         ensureConsistent(context)
-        return readList(prefs(context))
+        return urlsFromStored(prefs(context))
+    }
+
+    /** 编辑框原文。已规范化:地址无末尾斜杠,分组线写成 ---。 */
+    fun originsText(context: Context): String {
+        ensureConsistent(context)
+        return prefs(context).getString(KEY_ORIGINS_TEXT, "") ?: ""
+    }
+
+    fun originRows(context: Context): List<OriginRow> {
+        ensureConsistent(context)
+        return when (val parsed = parseOriginsText(prefs(context).getString(KEY_ORIGINS_TEXT, "") ?: "")) {
+            is ParsedOrigins.Ok -> parsed.rows
+            else -> emptyList()
+        }
     }
 
     fun setCurrent(context: Context, raw: String): SetCurrentResult {
@@ -32,36 +50,34 @@ object AppSettings {
         ensureConsistent(context)
         val current = origin(context)
         if (next == current) return SetCurrentResult.Ok
-        if (next !in readList(prefs(context))) return SetCurrentResult.NotInList
+        if (next !in urlsFromStored(prefs(context))) return SetCurrentResult.NotInList
         // 决策·busy-gate: 真正改当前项前当场查,不用打开设置那一刻的缓存。
         if (ShellBusy.isBusy()) return SetCurrentResult.Busy
         prefs(context).edit().putString(KEY_ORIGIN, next).apply()
         return SetCurrentResult.Ok
     }
 
-    fun addOrigin(context: Context, raw: String): AddOriginResult {
-        if (!isValidOrigin(raw)) return AddOriginResult.Invalid
-        val next = normalize(raw)
+    /**
+     * 整份替换列表文本。当前地址还在新文本里则不动它;
+     * 被去掉且壳正忙则整份不写;不忙则当前项改到剩下的第一项(或清空)。
+     */
+    fun saveOriginsText(context: Context, raw: String): SaveOriginsResult {
+        val parsed = when (val result = parseOriginsText(raw)) {
+            is ParsedOrigins.Invalid -> return SaveOriginsResult.Invalid(result.line)
+            is ParsedOrigins.Duplicate -> return SaveOriginsResult.Duplicate(result.url)
+            is ParsedOrigins.Ok -> result
+        }
         ensureConsistent(context)
         val p = prefs(context)
-        val list = readList(p).toMutableList()
-        if (list.any { it == next }) return AddOriginResult.Duplicate
-        list.add(next)
-        writeList(p, list)
-        return AddOriginResult.Ok
-    }
-
-    fun removeOrigin(context: Context, raw: String): RemoveOriginResult {
-        val target = normalize(raw)
-        ensureConsistent(context)
-        val p = prefs(context)
-        val current = origin(context)
-        // 决策·keep-one: 禁止删当前项;一旦有当前项,列表就不会被删空。新装允许列表为空。
-        if (target == current) return RemoveOriginResult.IsCurrent
-        val list = readList(p).toMutableList()
-        if (!list.remove(target)) return RemoveOriginResult.NotFound
-        writeList(p, list)
-        return RemoveOriginResult.Ok
+        val current = p.getString(KEY_ORIGIN, "")!!.let { normalize(it) }
+        val kept = current.isNotEmpty() && current in parsed.urls
+        if (current.isNotEmpty() && !kept && ShellBusy.isBusy()) return SaveOriginsResult.Busy
+        val next = if (kept) current else parsed.urls.firstOrNull().orEmpty()
+        val editor = p.edit().putString(KEY_ORIGINS_TEXT, parsed.text)
+        val switched = next != current
+        if (switched) editor.putString(KEY_ORIGIN, next)
+        editor.apply()
+        return if (switched) SaveOriginsResult.Switched else SaveOriginsResult.Ok
     }
 
     /** 空字符串表示从未 set;非法 JSON 不在这里出现(写入时已拒)。 */
@@ -93,28 +109,32 @@ object AppSettings {
 
     private fun ensureConsistent(context: Context) {
         val p = prefs(context)
-        val existingList = if (p.contains(KEY_ORIGINS)) readList(p) else null
-        // 决策·migrate-single: 旧版只有 server_origin 时迁进数组。
-        val migrated = existingList == null
-        val fromLegacy = p.getString(KEY_ORIGIN, null)?.let { normalize(it) }.orEmpty()
-        val seed = when {
-            !migrated -> null
-            fromLegacy.isNotEmpty() && isValidOrigin(fromLegacy) -> fromLegacy
-            else -> null
+        if (!p.contains(KEY_ORIGINS_TEXT)) {
+            // 决策·migrate-single: 旧版 JSON 数组或单独 server_origin 收成多行文本。
+            val existingList = if (p.contains(KEY_ORIGINS)) readJsonList(p) else null
+            val fromLegacy = p.getString(KEY_ORIGIN, null)?.let { normalize(it) }.orEmpty()
+            val seed = when {
+                existingList != null -> null
+                fromLegacy.isNotEmpty() && isValidOrigin(fromLegacy) -> fromLegacy
+                else -> null
+            }
+            val list = (existingList ?: listOfNotNull(seed))
+                .map { normalize(it) }
+                .filter { isValidOrigin(it) }
+                .distinct()
+            p.edit().putString(KEY_ORIGINS_TEXT, list.joinToString("\n")).apply()
         }
-        val list = (existingList ?: listOfNotNull(seed))
-            .map { normalize(it) }
-            .filter { isValidOrigin(it) }
-            .distinct()
-        var current = p.getString(KEY_ORIGIN, null)?.let { normalize(it) }.orEmpty()
-        current = when {
-            list.isEmpty() -> ""
-            current.isEmpty() || current !in list -> list.first()
-            else -> current
-        }
-        if (migrated || existingList != list) writeList(p, list)
-        if (p.getString(KEY_ORIGIN, null) != current) {
-            p.edit().putString(KEY_ORIGIN, current).apply()
+        val parsed = parseOriginsText(p.getString(KEY_ORIGINS_TEXT, "") ?: "")
+        if (parsed is ParsedOrigins.Ok) {
+            val stored = p.getString(KEY_ORIGIN, null)?.let { normalize(it) }.orEmpty()
+            val current = when {
+                parsed.urls.isEmpty() -> ""
+                stored.isEmpty() || stored !in parsed.urls -> parsed.urls.first()
+                else -> stored
+            }
+            if (p.getString(KEY_ORIGIN, null) != current) {
+                p.edit().putString(KEY_ORIGIN, current).apply()
+            }
         }
         if (p.contains("http_basic_by_origin")) {
             // 旧版曾按 origin 存 Basic 密码;Mac 已改 cookie,启动时清掉残留。
@@ -122,7 +142,13 @@ object AppSettings {
         }
     }
 
-    private fun readList(p: SharedPreferences): List<String> {
+    private fun urlsFromStored(p: SharedPreferences): List<String> =
+        when (val parsed = parseOriginsText(p.getString(KEY_ORIGINS_TEXT, "") ?: "")) {
+            is ParsedOrigins.Ok -> parsed.urls
+            else -> emptyList()
+        }
+
+    private fun readJsonList(p: SharedPreferences): List<String> {
         val raw = p.getString(KEY_ORIGINS, null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
@@ -137,18 +163,60 @@ object AppSettings {
         }
     }
 
-    private fun writeList(p: SharedPreferences, list: List<String>) {
-        val arr = JSONArray()
-        for (item in list) arr.put(item)
-        p.edit().putString(KEY_ORIGINS, arr.toString()).apply()
-    }
-
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
 
 enum class SetCurrentResult { Ok, Busy, NotInList, Invalid }
 
-enum class AddOriginResult { Ok, Invalid, Duplicate }
+sealed class OriginRow {
+    data class Server(val url: String, val label: String) : OriginRow()
+    data object Gap : OriginRow()
+    data object Rule : OriginRow()
+}
 
-enum class RemoveOriginResult { Ok, IsCurrent, NotFound }
+sealed class SaveOriginsResult {
+    data object Ok : SaveOriginsResult()
+    data object Switched : SaveOriginsResult()
+    data object Busy : SaveOriginsResult()
+    data class Invalid(val line: String) : SaveOriginsResult()
+    data class Duplicate(val url: String) : SaveOriginsResult()
+}
+
+private sealed class ParsedOrigins {
+    data class Ok(val text: String, val rows: List<OriginRow>, val urls: List<String>) : ParsedOrigins()
+    data class Invalid(val line: String) : ParsedOrigins()
+    data class Duplicate(val url: String) : ParsedOrigins()
+}
+
+private fun parseOriginsText(raw: String): ParsedOrigins {
+    if (raw.isBlank()) return ParsedOrigins.Ok("", emptyList(), emptyList())
+    val urls = mutableListOf<String>()
+    val rows = mutableListOf<OriginRow>()
+    val canonical = StringBuilder()
+    val lines = raw.replace("\r\n", "\n").replace('\r', '\n').split('\n')
+    for ((index, rawLine) in lines.withIndex()) {
+        if (index > 0) canonical.append('\n')
+        val line = rawLine.trim()
+        when {
+            line.isEmpty() -> rows.add(OriginRow.Gap)
+            ORIGIN_SEPARATOR.matches(line) -> {
+                rows.add(OriginRow.Rule)
+                canonical.append("---")
+            }
+            else -> {
+                val hash = line.indexOf('#')
+                val urlPart = (if (hash >= 0) line.substring(0, hash) else line).trim()
+                val label = if (hash >= 0) line.substring(hash + 1).trim() else ""
+                val url = AppSettings.normalize(urlPart)
+                if (!AppSettings.isValidOrigin(url)) return ParsedOrigins.Invalid(line)
+                if (url in urls) return ParsedOrigins.Duplicate(url)
+                urls.add(url)
+                rows.add(OriginRow.Server(url, label))
+                canonical.append(url)
+                if (label.isNotEmpty()) canonical.append(" # ").append(label)
+            }
+        }
+    }
+    return ParsedOrigins.Ok(canonical.toString(), rows, urls)
+}

@@ -3,43 +3,33 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="?attr/selectableItemBackground"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
+    android:orientation="vertical"
     android:paddingTop="10dp"
     android:paddingBottom="10dp">
 
-    <LinearLayout
-        android:id="@+id/origin_row_main"
-        android:layout_width="0dp"
+    <TextView
+        android:id="@+id/origin_label"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:textColor="#1a1a1a"
+        android:textSize="15sp" />
 
-        <TextView
-            android:id="@+id/origin_url"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="#1a1a1a"
-            android:textSize="14sp" />
+    <TextView
+        android:id="@+id/origin_url"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:textColor="#666666"
+        android:textSize="12sp"
+        android:visibility="gone" />
 
-        <TextView
-            android:id="@+id/origin_current_mark"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="@string/origin_current"
-            android:textColor="#2f6f4e"
-            android:textSize="12sp"
-            android:visibility="gone" />
-    </LinearLayout>
-
-    <Button
-        android:id="@+id/origin_delete"
+    <TextView
+        android:id="@+id/origin_current_mark"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:backgroundTint="#e8e8e4"
-        android:minWidth="0dp"
-        android:text="@string/origin_delete"
-        android:textColor="#1a1a1a" />
+        android:layout_marginTop="2dp"
+        android:text="@string/origin_current"
+        android:textColor="#2f6f4e"
+        android:textSize="12sp"
+        android:visibility="gone" />
 </LinearLayout>
