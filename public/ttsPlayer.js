@@ -1,6 +1,8 @@
 // 决策·seek-after-cache: 首播流式 pcm 用 Web Audio(仅播/暂停);
 // 缓存命中后 GET wav + <audio> 可拖动。总时长在拿到 wav metadata 后展示。
-// 决策·wake-lock-lifecycle: Screen Wake Lock 跟播放态走,无 API/拒绝则静默降级。
+// 决策·wake-lock-lifecycle: Screen Wake Lock 在本页 AI 正在跑,或 TTS 正在播(未暂停)时持有;
+// 受 keepAwakeWhileTts 门控。无 API/拒绝则静默降级。
+// 决策·native-keep-screen: 壳内同一条件再调 CwcNative.setKeepScreenOn;旧壳或浏览器没有该方法则跳过。
 // 决策·tts-mini-bar: 朗读会话(loading/streaming/cached,含暂停)在模型条上方出停/暂停;
 // 自然播完与停止收起; Overlay 打开时条抬到其上方。
 import { state } from "./state.js";
@@ -101,16 +103,42 @@ function syncMiniBar() {
   }
 }
 
-/** 按设置与播放态申请/释放 Wake Lock(决策·wake-lock-lifecycle)。 */
+/** 开关打开,且本页有进行中的 run,或 TTS 正在播(未暂停)。 */
+function wakeLockWanted() {
+  return state.userSettings.keepAwakeWhileTts && (state.streaming || isActivelyPlaying());
+}
+
+// 壳桥只在取值变化时调用。null 表示还没同步过。
+let nativeKeepScreenOn = null;
+
+/** 决策·native-keep-screen: WebView 不实现 Wake Lock,把同一条件交给壳。 */
+function syncNativeKeepScreenOn(on) {
+  const next = Boolean(on);
+  if (nativeKeepScreenOn === next) return;
+  const fn = window.CwcNative?.setKeepScreenOn;
+  if (typeof fn !== "function") return;
+  try {
+    fn.call(window.CwcNative, next);
+    nativeKeepScreenOn = next;
+  } catch {
+    // 桥失败不挡住网页 Wake Lock,下次再试。
+  }
+}
+
+// 发送时 composer 与 attach 会紧挨着各调一次;后一次作废仍在飞的 request,避免泄漏 sentinel。
+let wakeLockTicket = 0;
+
+/** 按设置与运行/播放态申请/释放 Wake Lock(决策·wake-lock-lifecycle)。 */
 export function syncWakeLock() {
+  syncNativeKeepScreenOn(wakeLockWanted());
   const want =
-    state.userSettings.keepAwakeWhileTts &&
-    isActivelyPlaying() &&
+    wakeLockWanted() &&
     typeof navigator !== "undefined" &&
     "wakeLock" in navigator &&
     document.visibilityState === "visible";
 
   if (!want) {
+    wakeLockTicket += 1;
     if (player.wakeLock) {
       player.wakeLock.release().catch(() => {});
       player.wakeLock = null;
@@ -118,11 +146,12 @@ export function syncWakeLock() {
     return;
   }
   if (player.wakeLock && !player.wakeLock.released) return;
+  const ticket = (wakeLockTicket += 1);
   navigator.wakeLock
     .request("screen")
     .then((sentinel) => {
-      // 申请返回前状态可能已变(关掉开关 / 已停播)。
-      if (!state.userSettings.keepAwakeWhileTts || !isActivelyPlaying()) {
+      // 申请返回前状态可能已变(关掉开关 / run 结束 / 已停播 / 被更新的申请取代)。
+      if (ticket !== wakeLockTicket || !wakeLockWanted()) {
         sentinel.release().catch(() => {});
         return;
       }

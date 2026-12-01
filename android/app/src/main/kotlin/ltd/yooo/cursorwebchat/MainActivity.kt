@@ -469,6 +469,16 @@ class MainActivity : AppCompatActivity() {
             TtsPlaybackService.seek(this@MainActivity, t)
         }
 
+        // 决策·native-keep-screen: 页面用和 Wake Lock 相同的条件调用。
+        // 只挡住本窗口可见时的系统超时,电源键锁屏仍然有效。
+        @JavascriptInterface
+        fun setKeepScreenOn(on: Boolean) {
+            runOnUiThread {
+                if (!::webView.isInitialized) return@runOnUiThread
+                webView.setKeepScreenOn(on)
+            }
+        }
+
         // 决策·app-level-user-settings: 同步读写,赶得上 state.js 模块加载;空串=从未 persist。
         @JavascriptInterface
         fun getUserSettings(): String = AppSettings.userSettingsJson(this@MainActivity)

@@ -148,6 +148,16 @@
           </span>
         </label>
       </fieldset>
+      <fieldset class="settings-fieldset">
+        <legend class="settings-fieldset-legend">屏幕</legend>
+        <label class="settings-toggle">
+          <input type="checkbox" id="keepAwakeToggle">
+          <span class="settings-toggle-text">
+            <span class="settings-toggle-title">运行或朗读时保持常亮</span>
+            <span class="settings-toggle-desc">AI 正在回复，或 TTS 正在播放时，尽量不让屏幕熄灭（需浏览器支持）</span>
+          </span>
+        </label>
+      </fieldset>
       <fieldset class="settings-fieldset" id="ttsSettingsFieldset">
         <legend class="settings-fieldset-legend">TTS</legend>
         <label class="settings-toggle">
@@ -155,13 +165,6 @@
           <span class="settings-toggle-text">
             <span class="settings-toggle-title">结束后自动朗读</span>
             <span class="settings-toggle-desc">本轮正常结束后自动播放末条回复</span>
-          </span>
-        </label>
-        <label class="settings-toggle">
-          <input type="checkbox" id="ttsKeepAwakeToggle">
-          <span class="settings-toggle-text">
-            <span class="settings-toggle-title">播放时保持常亮</span>
-            <span class="settings-toggle-desc">朗读期间尽量不让屏幕熄灭（需浏览器支持）</span>
           </span>
         </label>
       </fieldset>

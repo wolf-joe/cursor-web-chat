@@ -6,7 +6,7 @@ import {
   ttsSettingsModalOverlay,
   ttsSettingsModalClose,
   ttsAutoToggle,
-  ttsKeepAwakeToggle,
+  keepAwakeToggle,
   sendKeyEnter,
   sendKeyCtrlEnter,
 } from "./dom.js";
@@ -18,7 +18,7 @@ const ttsSettingsFieldset = document.getElementById("ttsSettingsFieldset");
 
 function syncToggleUi() {
   ttsAutoToggle.checked = state.userSettings.autoTts;
-  ttsKeepAwakeToggle.checked = state.userSettings.keepAwakeWhileTts;
+  keepAwakeToggle.checked = state.userSettings.keepAwakeWhileTts;
   const sendKey = state.userSettings.sendKey;
   sendKeyEnter.checked = sendKey === "enter";
   sendKeyCtrlEnter.checked = sendKey === "ctrlEnter";
@@ -56,9 +56,9 @@ ttsAutoToggle.addEventListener("change", () => {
   updateUserSettings({ autoTts: ttsAutoToggle.checked });
 });
 
-ttsKeepAwakeToggle.addEventListener("change", () => {
-  updateUserSettings({ keepAwakeWhileTts: ttsKeepAwakeToggle.checked });
-  // 关掉时常亮立即释放;开着且正在播则立刻申请。
+keepAwakeToggle.addEventListener("change", () => {
+  updateUserSettings({ keepAwakeWhileTts: keepAwakeToggle.checked });
+  // 关掉时立即释放;开着且 AI 在跑或正在朗读则立刻申请。
   syncWakeLock();
 });
 

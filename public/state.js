@@ -18,6 +18,7 @@ export function defaultSendKey() {
 
 const DEFAULT_USER_SETTINGS = {
   autoTts: false,
+  // 键名沿用:语义已是「AI 正在回复或 TTS 正在播放」都常亮,见 ttsPlayer 决策·wake-lock-lifecycle。
   keepAwakeWhileTts: true,
   // sendKey 故意不写死进常量默认值——见 决策·send-key-default。
 };

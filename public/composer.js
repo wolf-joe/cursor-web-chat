@@ -23,6 +23,7 @@ import {
 import { highlightActiveAgent, insertCreatedAgent, markAgentCachedInSidebar } from "./sidebar.js";
 import { attachToStream } from "./stream.js";
 import { unlockAudio } from "./sound.js";
+import { syncWakeLock } from "./ttsPlayer.js";
 
 // 决策·allowed-mime / 决策·max-one-image-10mb(与后端 userImageStore 对齐)
 const ALLOWED_IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
@@ -109,6 +110,7 @@ export async function sendMessage() {
   clearPendingImage({ revoke: false });
   autoGrowComposer();
   state.streaming = true;
+  syncWakeLock();
   setComposerEnabled(false);
 
   let attached = false;
@@ -159,6 +161,7 @@ export async function sendMessage() {
     // 这里只处理"压根没接上直播"的失败路径。
     if (!attached) {
       state.streaming = false;
+      syncWakeLock();
       setComposerEnabled(true);
     }
   }

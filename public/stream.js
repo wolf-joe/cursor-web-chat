@@ -26,7 +26,7 @@ import { hydrateMath } from "./mathHydrate.js";
 import { loadFolders, currentFolder, renderFolders } from "./sidebar.js";
 import { refreshGitDirty } from "./gitStatus.js";
 import { playDoneChime } from "./sound.js";
-import { playTts } from "./ttsPlayer.js";
+import { playTts, syncWakeLock } from "./ttsPlayer.js";
 
 // call_id -> DOM element,直播期间用于原地更新 tool_call 的 running/completed。
 let liveToolBlocks = new Map();
@@ -69,6 +69,7 @@ export function detachStream() {
   }
   resetStreamState();
   state.streaming = false;
+  syncWakeLock();
 }
 
 function appendAssistantTextDelta(text) {
@@ -324,6 +325,7 @@ export function attachToStream(agentId, cwd, { userBubbleAlreadyRendered = false
   // 这里接上,避免 attach 事件再画一颗。旁观者打开 liveRun 仍走默认 false。
   userBubbleRendered = userBubbleAlreadyRendered;
   state.streaming = true;
+  syncWakeLock();
   setComposerEnabled(false);
   showPendingIndicator();
 
