@@ -89,8 +89,10 @@ class TtsPlaybackService : Service() {
                 val id = intent.getStringExtra(EXTRA_RUN_ID).orEmpty()
                 val cwd = intent.getStringExtra(EXTRA_CWD).orEmpty()
                 val agentId = intent.getStringExtra(EXTRA_AGENT_ID).orEmpty()
-                if (id.isNotEmpty() && cwd.isNotEmpty() && agentId.isNotEmpty()) {
-                    startPlay(id, cwd, agentId)
+                val text = intent.getStringExtra(EXTRA_TEXT).orEmpty().trim().take(TEXT_CAP)
+                // 决策·native-tts-play-text: cwd+agentId 与直传 text 二选一即可开播。
+                if (id.isNotEmpty() && ((cwd.isNotEmpty() && agentId.isNotEmpty()) || text.isNotEmpty())) {
+                    startPlay(id, cwd, agentId, text)
                 }
             }
             TtsNotifications.ACTION_PAUSE, ACTION_PAUSE -> applyPause()
@@ -141,7 +143,7 @@ class TtsPlaybackService : Service() {
         updatePlaybackState()
     }
 
-    private fun startPlay(id: String, cwd: String, agentId: String) {
+    private fun startPlay(id: String, cwd: String, agentId: String, text: String) {
         generation += 1
         val gen = generation
         cancelWork()
@@ -165,7 +167,7 @@ class TtsPlaybackService : Service() {
                 if (probeWav(origin, id)) {
                     playWav(origin, id, gen)
                 } else {
-                    playStream(origin, id, cwd, agentId, gen)
+                    playStream(origin, id, cwd, agentId, text, gen)
                 }
             } catch (e: Exception) {
                 if (gen != generation) return@execute
@@ -218,13 +220,17 @@ class TtsPlaybackService : Service() {
         }
     }
 
-    private fun playStream(origin: String, id: String, cwd: String, agentId: String, gen: Int) {
-        val body = JSONObject()
-            .put("cwd", cwd)
-            .put("agentId", agentId)
-            .put("runId", id)
-            .toString()
-            .toRequestBody(JSON)
+    private fun playStream(origin: String, id: String, cwd: String, agentId: String, text: String, gen: Int) {
+        // 决策·native-tts-play-text: 有直传正文走 {runId, text};否则保持 {cwd, agentId, runId}。
+        val payload = if (text.isNotEmpty()) {
+            JSONObject().put("runId", id).put("text", text)
+        } else {
+            JSONObject()
+                .put("cwd", cwd)
+                .put("agentId", agentId)
+                .put("runId", id)
+        }
+        val body = payload.toString().toRequestBody(JSON)
         val req = Request.Builder().url("$origin/api/tts/stream").post(body).build()
         val call = HttpClient.sse.newCall(req)
         streamCall = call
@@ -514,7 +520,10 @@ class TtsPlaybackService : Service() {
         const val EXTRA_RUN_ID = "runId"
         const val EXTRA_CWD = "cwd"
         const val EXTRA_AGENT_ID = "agentId"
+        const val EXTRA_TEXT = "text"
         const val EXTRA_SEEK = "seek"
+        // 决策·binder-text-cap: 与页面 TTS_TEXT_MAX_CHARS 对齐,Intent Extra 不超过 Binder 事务上限。
+        const val TEXT_CAP = 6000
         private const val MODE_IDLE = "idle"
         private const val MODE_LOADING = "loading"
         private const val MODE_STREAMING = "streaming"
@@ -527,6 +536,16 @@ class TtsPlaybackService : Service() {
                 .putExtra(EXTRA_RUN_ID, runId)
                 .putExtra(EXTRA_CWD, cwd)
                 .putExtra(EXTRA_AGENT_ID, agentId)
+            start(context, i)
+        }
+
+        fun playText(context: Context, runId: String, text: String) {
+            val body = text.trim().take(TEXT_CAP)
+            if (runId.isEmpty() || body.isEmpty()) return
+            val i = Intent(context, TtsPlaybackService::class.java)
+                .setAction(ACTION_PLAY)
+                .putExtra(EXTRA_RUN_ID, runId)
+                .putExtra(EXTRA_TEXT, body)
             start(context, i)
         }
 

@@ -448,6 +448,16 @@ class MainActivity : AppCompatActivity() {
             TtsPlaybackService.play(this@MainActivity, id, dir, agent)
         }
 
+        // 决策·native-tts-play-text: 与 ttsPlay(runId, cwd, agentId) 并行,给直传正文的页面用。
+        // 决策·binder-text-cap: 截到 6000 字再进 Intent,避免 Binder TransactionTooLargeException。
+        @JavascriptInterface
+        fun ttsPlayText(runId: String?, text: String?) {
+            val id = runId?.trim().orEmpty()
+            val body = text?.trim().orEmpty().take(TtsPlaybackService.TEXT_CAP)
+            if (id.isEmpty() || body.isEmpty()) return
+            TtsPlaybackService.playText(this@MainActivity, id, body)
+        }
+
         @JavascriptInterface
         fun ttsPause() {
             TtsPlaybackService.pause(this@MainActivity)
