@@ -30,6 +30,11 @@ export interface ModelsConfig {
   // 置顶——列出的 id 出现在选择器「常用」。省略或空数组 → 不分组,展示账号全量。
   // 账号目录里其余模型进「更多」(见 决策·models-pin-and-more)。
   allowed?: string[];
+  // 决策·models-block-glob: 模型 id 通配,只有 `*`（任意长度,可空）。命中的从「常用」
+  // 和「更多」都去掉,且优先于 allowed——用来按家族挡掉仍会冒进「更多」的型号
+  // （如 gpt-5*、claude-opus-4*）;不写 `*` 就是精确 id。default 若命中则改落常用首项。
+  // 选择器隐藏不够,/api/chat 对显式命中的 id 直接 400。
+  blocked?: string[];
   // 新会话/未显式选择时用的模型。省略则用「常用」首项。
   default?: ModelSelectionConfig;
 }
@@ -110,6 +115,7 @@ export function loadFolders(): FolderConfig[] {
 /**
  * 决策·models-allowlist-optional: 读 config.json 的 models 段。
  * allowed 省略或空 → 调用方展示全量、不分「更多」;default 省略 → 调用方用「常用」首项。
+ * blocked 见 决策·models-block-glob。
  */
 export function loadModelsConfig(): ModelsConfig {
   const raw = readConfig().models;
@@ -118,6 +124,12 @@ export function loadModelsConfig(): ModelsConfig {
   if (Array.isArray(raw.allowed)) {
     out.allowed = raw.allowed.filter((id) => typeof id === "string" && id.trim());
   }
+  if (Array.isArray(raw.blocked)) {
+    out.blocked = raw.blocked
+      .filter((pattern): pattern is string => typeof pattern === "string")
+      .map((pattern) => pattern.trim())
+      .filter((pattern) => pattern.length > 0);
+  }
   if (raw.default && typeof raw.default === "object" && typeof raw.default.id === "string") {
     out.default = {
       id: raw.default.id,
@@ -125,6 +137,26 @@ export function loadModelsConfig(): ModelsConfig {
     };
   }
   return out;
+}
+
+/** 决策·models-block-glob: 未传 patterns 时读当前 config。 */
+export function isModelBlocked(
+  modelId: string,
+  patterns: readonly string[] | undefined = loadModelsConfig().blocked,
+): boolean {
+  if (!modelId || !patterns?.length) return false;
+  const id = modelId.toLowerCase();
+  return patterns.some((pattern) => modelIdMatchesPattern(id, pattern));
+}
+
+function modelIdMatchesPattern(id: string, pattern: string): boolean {
+  const body = pattern
+    .trim()
+    .toLowerCase()
+    .replace(/[.+^${}()|[\]\\?]/g, "\\$&")
+    .replace(/\*/g, ".*");
+  if (!body) return false;
+  return new RegExp(`^${body}$`).test(id);
 }
 
 // 决策·vision-allowlist: 已知不支持 vision 的模型;名单随本文件维护。

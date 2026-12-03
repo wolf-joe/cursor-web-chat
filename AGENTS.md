@@ -59,7 +59,7 @@
 2. **run 直播中枢**(`src/runHub.ts`)—— run 的生命周期独立于任何一次 HTTP 请求,归这里托管:一个 run 只被消费一次(`run.stream()`),事件向所有订阅者扇出。**缓存本轮已广播事件,新接入方(含刷新重连)先补发用户文本(`attach`),再整段重放 backlog,然后接实时尾巴**(见 `决策·replay-backlog`;早期「只广播尾巴」的 `replay-tail-only` 已废弃)。订阅者随时可以接入/断开,断开不影响 run 本身继续跑完并持久化;终态后有短暂宽限期再销毁 LiveRun(`决策·terminal-grace`)。
 3. **HTTP 层**(`src/server.ts`)—— 静态文件托管 + API + 可选鉴权中间件。保持薄,业务逻辑放进对应 service / 模块,不要堆在这层。
 4. **前端单页**(`public/*.js`、`index.html`、`style.css`)—— 无构建步骤,原生 ES 模块。`app.js` 是唯一的组合根;其余按职责单向依赖(`state.js`/`dom.js`/`api.js` 是不 import 任何业务模块的叶子层),避免循环引用。大部分更新仍是整体重渲染 DOM,而不是增量 patch——这是故意的简化取舍,不是要修的 bug。
-5. **模型目录**(`src/models.ts`)—— 拉账号全量;`allowed` 置顶「常用」、其余进「更多」。缓存与刷新见该文件。
+5. **模型目录**(`src/models.ts`)—— 拉账号全量;`allowed` 置顶「常用」、其余进「更多」;`blocked` 通配剔除。缓存与刷新见该文件。
 6. **短任务网关**(`src/llmProxy.ts` + 各调用方)—— OpenAI 兼容 `/chat/completions`,**不走 `@cursor/sdk` Agent**(避免脏写本地会话历史)。地址/key/model 来自 `config.json` 的 `llm` 段;缺配置时标题回退截断、commit 草稿不可用。调用方:标题 / TTS 口语化 / commit 草稿。失败/超时只影响各自功能,不拖垮主对话。
 7. **工作区 git**(`src/gitStatus.ts` / `gitDiff.ts` / `gitCommit.ts` / `gitPull.ts`)—— 按 cwd 查 dirty、只读未提交 diff(打开 Overlay 时 fetch+sync)、一锤子 `add -A` → commit → push、以及落后时的 `pull --ff-only`。写路径不做 merge/rebase/force/改历史/自动 `--set-upstream`;commit 前有 behind 闸门;commit✓ push✗ 等分步结果明示、不静默 rollback。
 8. **文件浏览**(`src/fileBrowser.ts`)—— 懒加载列目录 + 文本预览;路径经 realpath 默认禁锢在 cwd 内(`fileBrowser.allowParentTree` 可放开到父目录树);前端把 `@绝对路径` **纯文本**插入 composer,不碰 SDK 附件能力。

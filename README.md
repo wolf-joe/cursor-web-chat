@@ -55,8 +55,9 @@ npm run wecom -- --cwd /path/to/workspace
 | `.env` | `CURSOR_API_KEY`（必填）、`HOST`/`PORT`、`AUTH_TOKEN`、`WECOM_*` |
 | `config.json` | `folders`（必填）、可选 `llm` / `tts` / `models` / `fileBrowser` |
 
-- **models**：`allowed` 列出的 id 进选择器「常用」；账号目录其余进「更多」（不再隐藏）。
-  省略或空 → 不分组、展示全量；`default` 省略 → 用「常用」首项。
+- **models**：`allowed` 列出的 id 进选择器「常用」；账号目录其余进「更多」。
+  `blocked` 是模型 id 通配（只有 `*`），命中的从两边去掉，且优先于 `allowed`；发消息时显式带上命中 id 会被拒绝。省略或空 → 不屏蔽。
+  省略或空 `allowed` → 不分组、展示全量（仍扣掉 `blocked`）；`default` 省略或被屏蔽 → 用「常用」首项。
 - **fileBrowser.allowParentTree**：默认 `false`（只允许 cwd 内）；`true` 时恢复「父目录树含兄弟目录」行为（monorepo 外链）。
 
 完整字段见 `config.example.json`。

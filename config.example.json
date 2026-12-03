@@ -35,6 +35,7 @@
       "kimi-k3",
       "glm-5.2"
     ],
+    "blocked": [],
     "default": {
       "id": "grok-4.7",
       "params": [

@@ -11,7 +11,7 @@ import {
   getAuthToken,
   tokenMatches,
 } from "./auth.js";
-import { loadFolders, addFolder, modelSupportsVision } from "./config.js";
+import { loadFolders, addFolder, isModelBlocked, modelSupportsVision } from "./config.js";
 import {
   listFolderAgents,
   countFolderAgents,
@@ -590,6 +590,12 @@ app.post("/api/chat", async (req, res) => {
   const trimmedText = typeof text === "string" ? text.trim() : "";
   if (!cwd || !trimmedText) {
     res.status(400).json({ error: "缺少 cwd 或 text" });
+    return;
+  }
+
+  // 决策·models-block-glob: 选择器不列出不够,直接带上命中 id 也拒绝。
+  if (model?.id && isModelBlocked(model.id)) {
+    res.status(400).json({ error: `模型 ${model.id} 已屏蔽` });
     return;
   }
 

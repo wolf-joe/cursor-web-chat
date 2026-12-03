@@ -3,7 +3,12 @@ import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { Cursor, type SDKModel } from "@cursor/sdk";
-import { loadModelsConfig, modelSupportsVision, type ModelSelectionConfig } from "./config.js";
+import {
+  isModelBlocked,
+  loadModelsConfig,
+  modelSupportsVision,
+  type ModelSelectionConfig,
+} from "./config.js";
 import { log } from "./logger.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -81,7 +86,7 @@ export type AllowedModel = SDKModel & {
 export interface AllowedModelsResult {
   // 有 allowed 时是置顶「常用」;省略或空白名单时是账号全量(保持 list 顺序)。
   models: AllowedModel[];
-  // 决策·models-pin-and-more: 目录里不在 allowed 中的其余模型;无白名单时为空。
+  // 决策·models-pin-and-more: 去掉 blocked 之后,目录里不在 allowed 中的其余模型;无白名单时为空。
   more: AllowedModel[];
   default: ModelSelectionConfig;
 }
@@ -92,8 +97,10 @@ function withVision(m: SDKModel): AllowedModel {
 
 export async function listAllowedModels(): Promise<AllowedModelsResult> {
   revalidateCatalogIfStale();
-  const { allowed, default: defaultModel } = loadModelsConfig();
-  const all = latestModels ?? (await fetchAllModels());
+  const { allowed, blocked, default: defaultModel } = loadModelsConfig();
+  const catalog = latestModels ?? (await fetchAllModels());
+  // 决策·models-block-glob: 先剔除再分组,blocked 不会因写进 allowed 或落在「更多」而露出来。
+  const all = catalog.filter((m) => !isModelBlocked(m.id, blocked));
   const byId = new Map(all.map((m) => [m.id, m]));
 
   // 决策·models-allowlist-optional: 省略或空白名单 → 账号全量、不分「更多」。
