@@ -5,8 +5,8 @@
     <string name="origin_edit">编辑</string>
     <string name="origin_save">保存</string>
     <string name="origin_current">当前</string>
-    <string name="origin_busy">对话或朗读还在进行中，请等结束或先点停止，再切换服务器</string>
-    <string name="origin_save_busy">对话或朗读还在进行中，不能从列表里去掉当前服务器</string>
+    <string name="origin_busy">朗读还在进行中，请等结束或先点停止，再切换服务器</string>
+    <string name="origin_save_busy">朗读还在进行中，不能从列表里去掉当前服务器</string>
     <string name="shell_settings">壳设置</string>
     <string name="origin_saved">已切换并重新加载</string>
     <string name="origin_list_saved">已保存</string>
@@ -14,7 +14,7 @@
     <string name="origin_bad_line">这一行不是可用地址（需要 http:// 或 https://，且不要用 127.0.0.1）：%1$s</string>
     <string name="origin_duplicate_line">地址重复：%1$s</string>
     <string name="origin_title">服务器列表</string>
-    <string name="origin_message">点一项即切换。编辑时每行一个地址，# 后面是显示名称；单独一行 --- 用来分组。进行中的对话未结束时不能切换。</string>
+    <string name="origin_message">点一项即切换。编辑时每行一个地址，# 后面是显示名称；单独一行 --- 用来分组。朗读进行中时不能切换。</string>
     <string name="origin_editor_hint">https://example.com # 名称</string>
     <string name="open_external_failed">没有可打开该链接的浏览器</string>
     <string name="link_open_browser">在浏览器中打开</string>

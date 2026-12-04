@@ -2,6 +2,7 @@ package ltd.yooo.cursorwebchat
 
 import android.content.Context
 import android.content.SharedPreferences
+import ltd.yooo.cursorwebchat.run.RunWatchService
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,15 +52,18 @@ object AppSettings {
         val current = origin(context)
         if (next == current) return SetCurrentResult.Ok
         if (next !in urlsFromStored(prefs(context))) return SetCurrentResult.NotInList
-        // 决策·busy-gate: 真正改当前项前当场查,不用打开设置那一刻的缓存。
+        // 决策·busy-gate: 真正改当前项前当场查朗读,不用打开设置那一刻的缓存。
         if (ShellBusy.isBusy()) return SetCurrentResult.Busy
+        // 决策·drop-watch-on-switch: 先拆掉旧站长连接,再写新 origin,避免重连打到新站。
+        RunWatchService.abandonForOriginSwitch()
         prefs(context).edit().putString(KEY_ORIGIN, next).apply()
         return SetCurrentResult.Ok
     }
 
     /**
      * 整份替换列表文本。当前地址还在新文本里则不动它;
-     * 被去掉且壳正忙则整份不写;不忙则当前项改到剩下的第一项(或清空)。
+     * 被去掉且正在朗读则整份不写;否则当前项改到剩下的第一项(或清空)。
+     * 当前项因此变更时,同样先拆掉旧站长连接。
      */
     fun saveOriginsText(context: Context, raw: String): SaveOriginsResult {
         val parsed = when (val result = parseOriginsText(raw)) {
@@ -73,8 +77,9 @@ object AppSettings {
         val kept = current.isNotEmpty() && current in parsed.urls
         if (current.isNotEmpty() && !kept && ShellBusy.isBusy()) return SaveOriginsResult.Busy
         val next = if (kept) current else parsed.urls.firstOrNull().orEmpty()
-        val editor = p.edit().putString(KEY_ORIGINS_TEXT, parsed.text)
         val switched = next != current
+        if (switched) RunWatchService.abandonForOriginSwitch()
+        val editor = p.edit().putString(KEY_ORIGINS_TEXT, parsed.text)
         if (switched) editor.putString(KEY_ORIGIN, next)
         editor.apply()
         return if (switched) SaveOriginsResult.Switched else SaveOriginsResult.Ok
