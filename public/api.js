@@ -72,6 +72,10 @@ export async function postGitPull(cwd) {
   return postJson("/api/git-pull", { cwd });
 }
 
+export async function postGitPush(cwd) {
+  return postJson("/api/git-push", { cwd });
+}
+
 export async function fetchFsList(cwd, dirPath) {
   let url = `/api/fs/list?cwd=${encodeURIComponent(cwd)}`;
   if (dirPath) url += `&path=${encodeURIComponent(dirPath)}`;

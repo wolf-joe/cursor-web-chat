@@ -1,6 +1,6 @@
 // 决策·truncation: 只读查看当前 cwd 未提交改动 (staged + unstaged + untracked),
 // 服务端强制截断——最多 100 个文件;二进制、超过 2000 行、或单文件 patch 超过
-// 100KB 的内容不返回正文,只标 skipped 原因。写路径(commit+push)见 gitCommit.ts /
+// 100KB 的内容不返回正文,只标 skipped 原因。写路径见 gitCommit.ts / gitPull.ts / gitPush.ts /
 // 〈决策·write-path-scope〉。
 //
 // 决策·sync-in-diff / 决策·sync-response-shape / 决策·fetch-fail-block:

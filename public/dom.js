@@ -55,6 +55,7 @@ export const diffOverlay = document.getElementById("diffOverlay");
 export const diffOverlayBranch = document.getElementById("diffOverlayBranch");
 export const diffOverlayCommit = document.getElementById("diffOverlayCommit");
 export const diffOverlayPull = document.getElementById("diffOverlayPull");
+export const diffOverlayPush = document.getElementById("diffOverlayPush");
 export const diffOverlayRefresh = document.getElementById("diffOverlayRefresh");
 export const diffOverlayClose = document.getElementById("diffOverlayClose");
 export const diffOverlayBanner = document.getElementById("diffOverlayBanner");

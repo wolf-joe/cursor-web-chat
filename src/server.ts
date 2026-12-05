@@ -36,6 +36,7 @@ import { getGitDiff } from "./gitDiff.js";
 import { generateCommitMessage } from "./commitMessageService.js";
 import { commitAndPush, GitCommitBusyError } from "./gitCommit.js";
 import { pullFfOnly } from "./gitPull.js";
+import { pushToUpstream } from "./gitPush.js";
 import { GitWriteBusyError } from "./gitWriteLock.js";
 import { listDirectory, readTextFile, resolveImageRaw, searchFiles, PathConfineError, FsRawRejectError } from "./fileBrowser.js";
 import {
@@ -557,6 +558,28 @@ app.post("/api/git-commit-push", async (req, res) => {
       return;
     }
     log.error("git commit/push 失败", err, { cwd });
+    res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
+  }
+});
+
+// 决策·ahead-push / 决策·push-guard-refetch / 决策·shared-busy-lock:
+// 仅 git push;与 pull、commit-push 共用写锁;业务失败 200+ok:false。
+app.post("/api/git-push", async (req, res) => {
+  const { cwd } = req.body as { cwd?: string };
+  const deny = assertAllowedCwd(cwd);
+  if (deny) {
+    res.status(deny.startsWith("缺少") ? 400 : 403).json({ error: deny });
+    return;
+  }
+  try {
+    const result = await pushToUpstream(cwd!);
+    res.json(result);
+  } catch (err) {
+    if (err instanceof GitWriteBusyError) {
+      res.status(409).json({ error: err.message });
+      return;
+    }
+    log.error("git push 失败", err, { cwd });
     res.status(500).json({ error: err instanceof Error ? err.message : String(err) });
   }
 });

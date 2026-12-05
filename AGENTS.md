@@ -9,6 +9,7 @@
 后端:Express,无构建步骤(`tsx` 直接跑 `src/*.ts`)。前端:`public/` 下手写的单页 HTML/CSS/JS——无打包器、无框架、无前端 npm 依赖(markdown / 语法高亮靠 CDN `<script>` 引入)。
 
 同页还叠了工作区辅助能力(标题栏常驻 git 入口 / dirty 高亮、diff Overlay、commit+push、落后时 ff-only 拉取、文件浏览插入 `@路径`、assistant TTS、run 结束提示音)——都挂在现有 Express API + Overlay UI 上,不另开路由、不碰 agent 主循环协议。
+超前且不落后时，Diff Overlay 可以单独 push 已有 commit。
 
 ## 公开仓库：勿写入个人痕迹
 
@@ -61,7 +62,11 @@
 4. **前端单页**(`public/*.js`、`index.html`、`style.css`)—— 无构建步骤,原生 ES 模块。`app.js` 是唯一的组合根;其余按职责单向依赖(`state.js`/`dom.js`/`api.js` 是不 import 任何业务模块的叶子层),避免循环引用。大部分更新仍是整体重渲染 DOM,而不是增量 patch——这是故意的简化取舍,不是要修的 bug。
 5. **模型目录**(`src/models.ts`)—— 拉账号全量;`allowed` 置顶「常用」、其余进「更多」;`blocked` 通配剔除。缓存与刷新见该文件。
 6. **短任务网关**(`src/llmProxy.ts` + 各调用方)—— OpenAI 兼容 `/chat/completions`,**不走 `@cursor/sdk` Agent**(避免脏写本地会话历史)。地址/key/model 来自 `config.json` 的 `llm` 段;缺配置时标题回退截断、commit 草稿不可用。调用方:标题 / TTS 口语化 / commit 草稿。失败/超时只影响各自功能,不拖垮主对话。
-7. **工作区 git**(`src/gitStatus.ts` / `gitDiff.ts` / `gitCommit.ts` / `gitPull.ts`)—— 按 cwd 查 dirty、只读未提交 diff(打开 Overlay 时 fetch+sync)、一锤子 `add -A` → commit → push、以及落后时的 `pull --ff-only`。写路径不做 merge/rebase/force/改历史/自动 `--set-upstream`;commit 前有 behind 闸门;commit✓ push✗ 等分步结果明示、不静默 rollback。
+7. **工作区 git**（`src/gitStatus.ts` / `gitDiff.ts` / `gitCommit.ts` / `gitPull.ts` / `gitPush.ts`）。
+   按 cwd 查 dirty，只读未提交 diff；打开 Overlay 时 fetch 并给出 ahead/behind。
+   写路径是一锤子 add、commit、push，落后时 ff-only 拉取，超前且不落后时可单独 push。
+   单独 push 不提交当前未提交改动。不做 merge、rebase、force、改历史，也不自动设置上游。
+   commit 前和单独 push 前都会再 fetch，落后则拒绝。commit 成功但 push 失败时明示，不静默 rollback。
 8. **文件浏览**(`src/fileBrowser.ts`)—— 懒加载列目录 + 文本预览;路径经 realpath 默认禁锢在 cwd 内(`fileBrowser.allowParentTree` 可放开到父目录树);前端把 `@绝对路径` **纯文本**插入 composer,不碰 SDK 附件能力。
 9. **TTS**(`src/ttsService.ts`)—— 按需且默认关闭:抽该 run 末条 assistant 正文 → llm 口语化 → TTS 流式 pcm → 原子落盘 `data/tts/<runId>.wav`。缓存键=`runId`;undo 末轮 / delete agent 必须同步删对应音频。
 10. **结构化日志**(`src/logger.ts`)—— 全链路关键节点共用,排查时优先看这里而不是临时 `console.log`。
@@ -79,6 +84,7 @@
 - **时间戳、模型、用量都挂在 run 上**,不是单条消息。SDK 只暴露 `run.createdAt` / `run.model` / `run.usage`。
 - **每轮 send 都显式带 model。** local agent `resume` 后 `agent.model` 是 `undefined`;中途切模型以当次 `send(text, { model })` 为准。
 - **cwd 白名单贯穿一切磁盘作用域 API。** agent 创建/列举、git status/diff/commit、文件 list/read 都只认 `config.json` 的 `folders`;文件路径还要 realpath 落在禁锢根内防逃逸(默认 cwd,见 `决策·fs-scope-tighten`)。这是"按文件夹浏览"产品形态的硬边界。
+- 单独 push 与 pull、commit 一样只认 `config.json` 的 folders 白名单。
 - **鉴权(可选)。** `AUTH_TOKEN` 用 cookie 承载(见 `决策·cookie-token`);SSE/音频/图片无法带自定义 header。企微桥读同一 token 带 Cookie。
 
 ### 同页能力与对应 plan(细节不在此复述)
@@ -89,6 +95,7 @@
 | 未提交 diff Overlay | `gitDiff` + `public/gitDiff.js` | `plan/20260717.git-diff-overlay.md` |
 | diff 上一锤子 commit+push | `gitCommit` + `commitMessageService` | `plan/20260718.git-commit-push.md` |
 | 落后远程时 ff-only 拉取 | `gitPull` + diff sync 闸门 | `plan/20260719.git-pull-when-behind.md` |
+| 超前且不落后时单独 push | `gitPush` + `public/gitDiff.js` | 代码内 `决策·ahead-push` |
 | 文件浏览 + `@路径` 插入 | `fileBrowser` + `public/fileBrowser.js` | `plan/20260718.file-browser-overlay.md` |
 | assistant 按需 TTS | `ttsService` + `public/ttsPlayer.js` | `plan/20260718.assistant-tts.md` |
 | TTS / 发送快捷键等用户设置 | `public/userSettings.js` + `ttsPlayer` Wake Lock | `plan/20260718.tts-user-settings.md` |

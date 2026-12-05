@@ -1,5 +1,5 @@
 // 决策·shared-busy-lock / 决策·busy-lock:
-// pull 与 commit-push 共用按 cwd 的内存互斥;第二路立即失败,不排队。
+// pull、commit-push 与单独 push 共用按 cwd 的内存互斥;第二路立即失败,不排队。
 const busyCwds = new Set<string>();
 
 export class GitWriteBusyError extends Error {

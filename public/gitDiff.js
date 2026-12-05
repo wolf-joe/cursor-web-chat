@@ -10,13 +10,15 @@
 // 标题下面,并与标题分开提交;新建会话没有 ID 时橙色警告,不禁用提交。
 //
 // 决策·behind-ui / 决策·diverge-copy-keep-pull / 决策·fetch-fail-block /
-// 决策·ff-only-pull / 决策·dirty-pull-ok:
-// sync 控制提交可用性与「拉取」按钮;仅快进拉取;过程不 detachStream。
+// 决策·ff-only-pull / 决策·dirty-pull-ok / 决策·ahead-push:
+// sync 控制提交可用性、「拉取」与「推送」;仅快进拉取;
+// 超前且不落后时点一下 git push,不另开确认层;过程不 detachStream。
 import {
   diffOverlay,
   diffOverlayBranch,
   diffOverlayCommit,
   diffOverlayPull,
+  diffOverlayPush,
   diffOverlayRefresh,
   diffOverlayClose,
   diffOverlayBanner,
@@ -33,7 +35,7 @@ import {
   commitModalResult,
 } from "./dom.js";
 import { state } from "./state.js";
-import { fetchGitDiff, fetchGitCommitMessage, postGitCommitPush, postGitPull } from "./api.js";
+import { fetchGitDiff, fetchGitCommitMessage, postGitCommitPush, postGitPull, postGitPush } from "./api.js";
 import { escapeHtml } from "./render.js";
 import { closeFileBrowser, isFileBrowserOpen } from "./fileBrowser.js";
 // 注意:不要静态 import gitStatus.js——那边已经 import 本模块的 openDiffOverlay,会成环。
@@ -53,6 +55,7 @@ let commitModalOpen = false;
 let commitSubmitting = false;
 let commitDraftSeq = 0;
 let pullSubmitting = false;
+let pushSubmitting = false;
 
 function isOpen() {
   return open;
@@ -80,6 +83,12 @@ function syncWantsPull() {
   // 仅落后或分叉时显示拉取;fetch_failed / no_upstream 不显示。
   if (!overlaySync || overlaySync.status !== "ok") return false;
   return (overlaySync.behind ?? 0) > 0;
+}
+
+/** 决策·ahead-push: 超前且不落后才显示推送;分叉 / 仅落后 / 无上游 / fetch 失败都不显示。 */
+function syncWantsPush() {
+  if (!overlaySync || overlaySync.status !== "ok") return false;
+  return (overlaySync.ahead ?? 0) > 0 && (overlaySync.behind ?? 0) === 0;
 }
 
 function bannerFromSync(sync, { truncated = false, fileCount = 0 } = {}) {
@@ -111,6 +120,9 @@ function bannerFromSync(sync, { truncated = false, fileCount = 0 } = {}) {
     } else if (behind > 0) {
       // 决策·behind-ui: 干净与 dirty 共用入口,文案不假定一定要提交。
       parts.push(`本地落后远程 ${behind} 个提交，可先拉取对齐`);
+    } else if (ahead > 0) {
+      // 决策·ahead-push: 仅超前时说明可推的提交数;这句不是错误。
+      parts.push(`本地超前远程 ${ahead} 个提交`);
     }
   }
   if (truncated) {
@@ -120,13 +132,17 @@ function bannerFromSync(sync, { truncated = false, fileCount = 0 } = {}) {
 }
 
 function updateActionButtons() {
-  const busy = commitModalOpen || commitSubmitting || pullSubmitting || loadingDiff;
+  const busy = commitModalOpen || commitSubmitting || pullSubmitting || pushSubmitting || loadingDiff;
   const canCommit = open && files.length > 0 && !busy && syncAllowsCommit();
   diffOverlayCommit.disabled = !canCommit;
 
   const showPull = open && syncWantsPull();
   diffOverlayPull.hidden = !showPull;
   diffOverlayPull.disabled = !showPull || busy;
+
+  const showPush = open && syncWantsPush();
+  diffOverlayPush.hidden = !showPush;
+  diffOverlayPush.disabled = !showPush || busy;
 }
 
 function labelClass(label, statuses) {
@@ -292,6 +308,7 @@ export function openDiffOverlay(cwd = state.currentCwd) {
   diffOverlayBranch.hidden = true;
   diffOverlayBranch.textContent = "";
   diffOverlayPull.hidden = true;
+  diffOverlayPush.hidden = true;
   diffOverlay.hidden = false;
   diffOverlay.classList.add("open");
   updateActionButtons();
@@ -311,9 +328,11 @@ export function closeDiffOverlay() {
   overlaySync = null;
   loadingDiff = false;
   pullSubmitting = false;
+  pushSubmitting = false;
   diffOverlay.classList.remove("open");
   diffOverlay.hidden = true;
   diffOverlayPull.hidden = true;
+  diffOverlayPush.hidden = true;
   setBanner("");
   diffFileList.innerHTML = "";
   diffContent.innerHTML = "";
@@ -431,7 +450,7 @@ function closeCommitModal() {
 }
 
 async function openCommitModal() {
-  if (!open || !openCwd || !files.length || commitModalOpen || commitSubmitting || pullSubmitting) return;
+  if (!open || !openCwd || !files.length || commitModalOpen || commitSubmitting || pullSubmitting || pushSubmitting) return;
   if (!syncAllowsCommit()) return;
   // 决策·keep-stream: 打开确认层也不 detachStream。
   commitModalOpen = true;
@@ -559,8 +578,46 @@ async function submitCommitPush() {
   }
 }
 
+async function submitPush() {
+  if (!open || !openCwd || pushSubmitting || pullSubmitting || commitModalOpen || commitSubmitting || loadingDiff) return;
+  if (!syncWantsPush()) return;
+  // 决策·ahead-push / 决策·keep-stream: 点一下就推,不另开确认层,也不 detachStream。
+  pushSubmitting = true;
+  updateActionButtons();
+  diffOverlayRefresh.disabled = true;
+  setBanner("正在推送…");
+
+  try {
+    const { ok, status, data } = await postGitPush(openCwd);
+    if (!open || openCwd === null) return;
+
+    if (status === 409) {
+      setBanner(data?.error || "该文件夹正在进行 git 写操作", { error: true });
+      return;
+    }
+    if (!ok || !data?.ok) {
+      setBanner(data?.error || `推送失败 (${status})`, { error: true });
+      return;
+    }
+
+    const cwdToRefresh = state.currentCwd;
+    const { refreshGitDirty } = await import("./gitStatus.js");
+    refreshGitDirty(cwdToRefresh);
+    await loadDiff(openCwd);
+  } catch (err) {
+    if (!open) return;
+    setBanner(err instanceof Error ? err.message : String(err), { error: true });
+  } finally {
+    pushSubmitting = false;
+    if (open) {
+      diffOverlayRefresh.disabled = loadingDiff;
+      updateActionButtons();
+    }
+  }
+}
+
 async function submitPull() {
-  if (!open || !openCwd || pullSubmitting || commitModalOpen || commitSubmitting || loadingDiff) return;
+  if (!open || !openCwd || pullSubmitting || pushSubmitting || commitModalOpen || commitSubmitting || loadingDiff) return;
   if (!syncWantsPull()) return;
   // 决策·keep-stream / 决策·ff-only-pull / 决策·dirty-pull-ok
   pullSubmitting = true;
@@ -603,13 +660,16 @@ diffOverlay.addEventListener("click", (e) => {
   if (e.target === diffOverlay && !commitModalOpen) closeDiffOverlay();
 });
 diffOverlayRefresh.addEventListener("click", () => {
-  if (openCwd && !pullSubmitting && !commitSubmitting) loadDiff(openCwd);
+  if (openCwd && !pullSubmitting && !pushSubmitting && !commitSubmitting) loadDiff(openCwd);
 });
 diffOverlayCommit.addEventListener("click", () => {
   openCommitModal();
 });
 diffOverlayPull.addEventListener("click", () => {
   submitPull();
+});
+diffOverlayPush.addEventListener("click", () => {
+  submitPush();
 });
 diffFileList.addEventListener("click", (e) => {
   const btn = e.target.closest(".diff-file-item");

@@ -653,12 +653,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; b
 }
 .diff-commit-btn:hover { filter: brightness(1.05); }
 .diff-commit-btn:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
-.diff-pull-btn {
+.diff-pull-btn,
+.diff-push-btn {
   height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px;
   background: var(--bg); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer;
 }
-.diff-pull-btn:hover { background: var(--surface2); }
-.diff-pull-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.diff-pull-btn:hover,
+.diff-push-btn:hover { background: var(--surface2); }
+.diff-pull-btn:disabled,
+.diff-push-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .diff-refresh-btn {
   height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px;
   background: var(--bg); color: var(--text); font-size: 12px; cursor: pointer;
