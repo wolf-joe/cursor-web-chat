@@ -2,6 +2,9 @@
 // 固定序列 git add -A → git commit -m → git push(当前分支,无 --set-upstream / force)。
 // 每步记录 ok + 错误摘要;commit 失败则不 push;commit✓ push✗ 不 rollback。
 //
+// 决策·commit-agent-trailer: 标题仍是调用方传来的那一段 -m。会话 ID 另起一段
+// "Agent: agent-<uuid>";缺失或格式不对只提交标题,不拒绝本次提交。
+//
 // 决策·shared-busy-lock: 按 cwd 内存互斥(与 pull 共用 gitWriteLock)。
 // 决策·commit-behind-guard / 决策·guard-refetch: add 前再 fetch,拒绝 behind /
 // fetch_failed / no_upstream,避免先落 commit 再被非快进 push 拒绝。
@@ -15,6 +18,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { fetchRemoteSync } from "./gitSync.js";
+import { log, previewText } from "./logger.js";
 import {
   acquireGitWriteLock,
   releaseGitWriteLock,
@@ -47,6 +51,22 @@ export interface GitCommitPushResult {
 }
 
 const SKIPPED: GitStepResult = { ok: false, error: "skipped" };
+
+// 决策·commit-agent-trailer: 与本地 store 里的 agent_id 同一形态。
+const AGENT_ID_RE =
+  /^agent-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** 合法则返回第二段 -m 正文;空串当缺失。格式不对记一条警告并省略。 */
+function agentCommitTrailer(agentId: string | undefined): string | null {
+  if (typeof agentId !== "string") return null;
+  const id = agentId.trim();
+  if (!id) return null;
+  if (!AGENT_ID_RE.test(id)) {
+    log.warn("commit 忽略无法识别的会话 ID", { agentId: previewText(id, 80) });
+    return null;
+  }
+  return `Agent: ${id}`;
+}
 
 interface GitRun {
   code: number;
@@ -176,6 +196,7 @@ async function assertSyncAllowsCommit(
 export async function commitAndPush(
   cwd: string,
   message: string,
+  agentId?: string,
 ): Promise<GitCommitPushResult> {
   const trimmed = message.trim();
   if (!trimmed) {
@@ -236,8 +257,12 @@ export async function commitAndPush(
       };
     }
 
-    // 决策·no-dangerous-git: 只用 -m,不接受客户端任意 args。
-    const commitRun = await gitRun(cwd, ["commit", "-m", trimmed]);
+    // 决策·no-dangerous-git / 决策·commit-agent-trailer:
+    // 只用 -m,不接受客户端任意 args。会话 ID 合格时再追加一段。
+    const commitArgs = ["commit", "-m", trimmed];
+    const trailer = agentCommitTrailer(agentId);
+    if (trailer) commitArgs.push("-m", trailer);
+    const commitRun = await gitRun(cwd, commitArgs);
     if (commitRun.code !== 0) {
       return {
         ok: false,

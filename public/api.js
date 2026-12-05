@@ -62,8 +62,10 @@ export async function fetchGitCommitMessage(cwd) {
   return postJson("/api/git-commit-message", { cwd });
 }
 
-export async function postGitCommitPush(cwd, message) {
-  return postJson("/api/git-commit-push", { cwd, message });
+export async function postGitCommitPush(cwd, message, agentId) {
+  const body = { cwd, message };
+  if (agentId) body.agentId = agentId;
+  return postJson("/api/git-commit-push", body);
 }
 
 export async function postGitPull(cwd) {

@@ -207,6 +207,8 @@
       <p class="commit-modal-hint">将执行 <code>git add -A</code>（含未跟踪文件与删除），然后 commit 并 push 到当前分支上游。内容以确认时工作区为准。</p>
       <label class="commit-modal-label" for="commitMessageInput">Commit message</label>
       <textarea id="commitMessageInput" class="commit-message-input" rows="3" placeholder="生成中…"></textarea>
+      <!-- 决策·commit-agent-trailer: 与草稿提示分开,避免被「草稿已生成」盖掉 -->
+      <p class="commit-modal-agent" id="commitAgentLine" hidden></p>
       <p class="commit-modal-draft-hint" id="commitDraftHint" hidden></p>
       <div class="commit-modal-result" id="commitModalResult" hidden></div>
       <div class="commit-modal-actions">

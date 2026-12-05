@@ -6,6 +6,9 @@
 // Overlay 顶栏「提交并推送」→ 确认 modal → 一锤子 commit+push;
 // 全成功才关 Overlay 并刷新 dirty;部分成功留在 modal 展示分步结果。
 //
+// 决策·commit-agent-trailer: 标题仍是可编辑的那一句。当前会话 ID 另显示在
+// 标题下面,并与标题分开提交;新建会话没有 ID 时橙色警告,不禁用提交。
+//
 // 决策·behind-ui / 决策·diverge-copy-keep-pull / 决策·fetch-fail-block /
 // 决策·ff-only-pull / 决策·dirty-pull-ok:
 // sync 控制提交可用性与「拉取」按钮;仅快进拉取;过程不 detachStream。
@@ -25,6 +28,7 @@ import {
   commitModalSubmit,
   commitModalSummary,
   commitMessageInput,
+  commitAgentLine,
   commitDraftHint,
   commitModalResult,
 } from "./dom.js";
@@ -330,6 +334,26 @@ export function onCwdChangedForDiff(cwd) {
   loadDiff(cwd);
 }
 
+const MISSING_AGENT_HINT = "新建会话，没有会话 ID，本次提交不会写入该字段";
+
+function syncCommitAgentLine() {
+  const agentId = state.currentAgentId;
+  commitAgentLine.hidden = false;
+  if (agentId) {
+    commitAgentLine.textContent = `Agent: ${agentId}`;
+    commitAgentLine.classList.remove("warn");
+    return;
+  }
+  commitAgentLine.textContent = MISSING_AGENT_HINT;
+  commitAgentLine.classList.add("warn");
+}
+
+function clearCommitAgentLine() {
+  commitAgentLine.hidden = true;
+  commitAgentLine.textContent = "";
+  commitAgentLine.classList.remove("warn");
+}
+
 function setDraftHint(text, { warn = false } = {}) {
   if (!text) {
     commitDraftHint.hidden = true;
@@ -399,6 +423,7 @@ function closeCommitModal() {
   commitModalOverlay.classList.remove("open");
   commitMessageInput.value = "";
   commitMessageInput.disabled = false;
+  clearCommitAgentLine();
   setDraftHint("");
   setCommitResult("");
   syncSubmitEnabled();
@@ -416,6 +441,7 @@ async function openCommitModal() {
   commitMessageInput.value = "";
   commitMessageInput.disabled = true;
   commitMessageInput.placeholder = "生成中…";
+  syncCommitAgentLine();
   syncSubmitEnabled();
 
   const branchText = overlayBranch ? `分支 ${overlayBranch}` : "当前分支";
@@ -489,7 +515,11 @@ async function submitCommitPush() {
   // 决策·keep-stream: 提交流程绝不 detachStream。
 
   try {
-    const { ok, status, data } = await postGitCommitPush(openCwd, message);
+    const { ok, status, data } = await postGitCommitPush(
+      openCwd,
+      message,
+      state.currentAgentId,
+    );
     if (status === 409) {
       setCommitResult(escapeHtml(data?.error || "该文件夹正在进行 git 写操作"), "error");
       return;

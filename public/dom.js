@@ -66,6 +66,7 @@ export const commitModalCancel = document.getElementById("commitModalCancel");
 export const commitModalSubmit = document.getElementById("commitModalSubmit");
 export const commitModalSummary = document.getElementById("commitModalSummary");
 export const commitMessageInput = document.getElementById("commitMessageInput");
+export const commitAgentLine = document.getElementById("commitAgentLine");
 export const commitDraftHint = document.getElementById("commitDraftHint");
 export const commitModalResult = document.getElementById("commitModalResult");
 export const undoModalOverlay = document.getElementById("undoModalOverlay");

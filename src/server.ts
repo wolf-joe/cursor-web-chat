@@ -527,10 +527,16 @@ app.get("/api/fs/search", async (req, res) => {
   }
 });
 
-// 决策·write-path-scope / 决策·partial-success / 决策·no-dangerous-git:
+// 决策·write-path-scope / 决策·partial-success / 决策·no-dangerous-git /
+// 决策·commit-agent-trailer:
 // 一锤子 add→commit→push;返回分步结果,不 rollback;不接受任意 git args。
+// agentId 可选:合法则写入 commit 正文,缺失或格式不对仍提交标题。
 app.post("/api/git-commit-push", async (req, res) => {
-  const { cwd, message } = req.body as { cwd?: string; message?: string };
+  const { cwd, message, agentId } = req.body as {
+    cwd?: string;
+    message?: string;
+    agentId?: unknown;
+  };
   const deny = assertAllowedCwd(cwd);
   if (deny) {
     res.status(deny.startsWith("缺少") ? 400 : 403).json({ error: deny });
@@ -541,7 +547,8 @@ app.post("/api/git-commit-push", async (req, res) => {
     return;
   }
   try {
-    const result = await commitAndPush(cwd!, message);
+    const sessionId = typeof agentId === "string" ? agentId : undefined;
+    const result = await commitAndPush(cwd!, message, sessionId);
     // 业务上的部分成功仍用 200 + ok:false,方便前端分态展示;锁冲突用 409。
     res.json(result);
   } catch (err) {
