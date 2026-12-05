@@ -3,7 +3,7 @@
 // 每步记录 ok + 错误摘要;commit 失败则不 push;commit✓ push✗ 不 rollback。
 //
 // 决策·commit-agent-trailer: 标题仍是调用方传来的那一段 -m。会话 ID 另起一段
-// "Agent: agent-<uuid>";缺失或格式不对只提交标题,不拒绝本次提交。
+// "Agent: <id>";缺失或格式不对只提交标题,不拒绝本次提交。
 //
 // 决策·shared-busy-lock: 按 cwd 内存互斥(与 pull 共用 gitWriteLock)。
 // 决策·commit-behind-guard / 决策·guard-refetch: add 前再 fetch,拒绝 behind /
@@ -52,9 +52,9 @@ export interface GitCommitPushResult {
 
 const SKIPPED: GitStepResult = { ok: false, error: "skipped" };
 
-// 决策·commit-agent-trailer: 与本地 store 里的 agent_id 同一形态。
+// 决策·commit-agent-trailer: 接受 agent-<uuid> 与裸 UUID 两种会话 ID 形态。
 const AGENT_ID_RE =
-  /^agent-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  /^(?:agent-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** 合法则返回第二段 -m 正文;空串当缺失。格式不对记一条警告并省略。 */
 function agentCommitTrailer(agentId: string | undefined): string | null {
