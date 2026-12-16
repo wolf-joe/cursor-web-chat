@@ -90,10 +90,11 @@ function paramValueLabel(value) {
 }
 
 // 齿轮后面只跟一个极短的提示,不是完整参数列表(那种铺开的写法在手机上太占地方,
-// 完整说明和调节都在点齿轮弹出的弹窗里)。规则是两个具体 id 的特判,不是通用逻辑:
+// 完整说明和调节都在点齿轮弹出的弹窗里)。规则是具体 id 的特判,不是通用逻辑:
 // fast 是"开/关"型,只有开着才值得提一句;档位型只要模型支持就把当前档位亮出来
-// (不管是不是最高档)。Grok 4.7 起目录把 id 从 effort 改成了 reasoning_effort,
-// 展示名仍是 Effort,短标签两 id 都认。其余参数(thinking/context 等)不在这里出现。
+// (不管是不是最高档)。档位 id 目录不统一:effort、reasoning_effort、reasoning 是同一类
+// (Grok 4.7 起从 effort 改成 reasoning_effort;GPT-6.3 等用 reasoning)。三个都认。
+// 其余参数(thinking/context 等)不在这里出现。
 function modelParamsShortLabel(model) {
   const params = model?.parameters ?? [];
   const parts = [];
@@ -101,7 +102,9 @@ function modelParamsShortLabel(model) {
   const fastParam = params.find((p) => p.id === "fast");
   if (fastParam && currentParamValue(model, fastParam) === "true") parts.push("fast");
 
-  const effortParam = params.find((p) => p.id === "effort" || p.id === "reasoning_effort");
+  const effortParam = params.find(
+    (p) => p.id === "effort" || p.id === "reasoning_effort" || p.id === "reasoning",
+  );
   if (effortParam) parts.push(currentParamValue(model, effortParam));
 
   return parts.join("+");
