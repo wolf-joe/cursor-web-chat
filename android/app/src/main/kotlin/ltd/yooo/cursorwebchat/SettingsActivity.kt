@@ -1,5 +1,8 @@
 package ltd.yooo.cursorwebchat
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -18,6 +21,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var list: LinearLayout
     private lateinit var editor: EditText
     private lateinit var editButton: Button
+    private lateinit var currentUrlPreview: TextView
+    private var currentPageUrl: String? = null
     private var editing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,6 +67,12 @@ class SettingsActivity : AppCompatActivity() {
             MainActivityBridge.instance?.get()?.reloadPage()
             finish()
         }
+
+        currentUrlPreview = findViewById(R.id.current_url_preview)
+        findViewById<Button>(R.id.copy_current_url).setOnClickListener {
+            copyCurrentPageUrl()
+        }
+        refreshCurrentUrl()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -178,6 +189,53 @@ class SettingsActivity : AppCompatActivity() {
             SetCurrentResult.Invalid, SetCurrentResult.NotInList ->
                 Toast.makeText(this, R.string.origin_invalid, Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun refreshCurrentUrl() {
+        val main = MainActivityBridge.instance?.get()
+        updateCurrentUrlPreview(main?.currentPageUrlSnapshot())
+        main?.readCurrentPageUrl { url ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                updateCurrentUrlPreview(url)
+            }
+        }
+    }
+
+    private fun updateCurrentUrlPreview(url: String?) {
+        currentPageUrl = url
+        if (url.isNullOrEmpty()) {
+            currentUrlPreview.text = ""
+            currentUrlPreview.visibility = View.GONE
+        } else {
+            currentUrlPreview.text = url
+            currentUrlPreview.visibility = View.VISIBLE
+        }
+    }
+
+    private fun copyCurrentPageUrl() {
+        val main = MainActivityBridge.instance?.get()
+        if (main == null) {
+            writeUrlOrNotifyUnavailable(currentPageUrl)
+            return
+        }
+        main.readCurrentPageUrl { url ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                updateCurrentUrlPreview(url)
+                writeUrlOrNotifyUnavailable(url)
+            }
+        }
+    }
+
+    private fun writeUrlOrNotifyUnavailable(url: String?) {
+        if (url.isNullOrEmpty()) {
+            Toast.makeText(this, R.string.current_url_unavailable, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("url", url))
+        Toast.makeText(this, R.string.current_url_copied, Toast.LENGTH_SHORT).show()
     }
 
     companion object {

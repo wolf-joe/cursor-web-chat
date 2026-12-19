@@ -83,6 +83,27 @@
                 android:backgroundTint="#e8e8e4"
                 android:text="@string/menu_reload"
                 android:textColor="#1a1a1a" />
+
+            <Button
+                android:id="@+id/copy_current_url"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="#e8e8e4"
+                android:text="@string/menu_copy_current_url"
+                android:textColor="#1a1a1a" />
+
+            <TextView
+                android:id="@+id/current_url_preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:fontFamily="monospace"
+                android:maxLines="2"
+                android:textColor="#666666"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

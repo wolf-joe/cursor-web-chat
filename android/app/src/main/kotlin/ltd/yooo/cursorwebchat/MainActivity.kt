@@ -41,7 +41,9 @@ import ltd.yooo.cursorwebchat.run.PendingRunTerminal
 import ltd.yooo.cursorwebchat.run.RunWatchService
 import ltd.yooo.cursorwebchat.tts.TtsPlaybackService
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
@@ -288,6 +290,58 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 同步快照：供设置页初绘或 JS 回调超时兜底。 */
+    fun currentPageUrlSnapshot(): String? {
+        if (!::webView.isInitialized) return null
+        return validHttpUrl(webView.url)
+    }
+
+    /**
+     * 决策·copy-current-url: SPA 通过 history.pushState/replaceState 切会话，
+     * 优先读运行时 window.location.href，空/非 http(s) 或后台节流超时时回退 webView.url。
+     */
+    fun readCurrentPageUrl(callback: (String?) -> Unit) {
+        runOnUiThread {
+            if (!::webView.isInitialized) {
+                callback(null)
+                return@runOnUiThread
+            }
+            val fallback = validHttpUrl(webView.url)
+            val settled = AtomicBoolean(false)
+            val handler = Handler(Looper.getMainLooper())
+            val timeout = Runnable {
+                if (settled.compareAndSet(false, true)) {
+                    callback(fallback)
+                }
+            }
+            handler.postDelayed(timeout, CURRENT_URL_JS_TIMEOUT_MS)
+            webView.evaluateJavascript("window.location.href") { raw ->
+                handler.removeCallbacks(timeout)
+                if (settled.compareAndSet(false, true)) {
+                    val fromJs = parseJsString(raw)?.let { validHttpUrl(it) }
+                    callback(fromJs ?: fallback)
+                }
+            }
+        }
+    }
+
+    private fun parseJsString(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty() || trimmed == "null") return null
+        return try {
+            JSONTokener(trimmed).nextValue() as? String
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun validHttpUrl(raw: String?): String? {
+        val url = raw?.trim().orEmpty()
+        if (url.isEmpty()) return null
+        val scheme = Uri.parse(url).scheme?.lowercase()
+        return if (scheme == "http" || scheme == "https") url else null
+    }
+
     private fun flushPendingTerminal() {
         val pending = PendingRunTerminal.last ?: return
         deliverRunTerminal(pending.agentId, pending.status)
@@ -502,5 +556,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_AGENT_ID = "agentId"
         private const val REQ_NOTIFY = 41
+        private const val CURRENT_URL_JS_TIMEOUT_MS = 300L
     }
 }

@@ -2,6 +2,9 @@
     <string name="app_name">Cursor Web Chat</string>
     <string name="menu_origin">服务器地址</string>
     <string name="menu_reload">刷新</string>
+    <string name="menu_copy_current_url">复制当前链接</string>
+    <string name="current_url_copied">已复制当前链接</string>
+    <string name="current_url_unavailable">当前页面暂无可复制的链接</string>
     <string name="origin_edit">编辑</string>
     <string name="origin_save">保存</string>
     <string name="origin_current">当前</string>
